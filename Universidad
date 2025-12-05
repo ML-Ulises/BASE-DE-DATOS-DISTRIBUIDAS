@@ -1,0 +1,257 @@
+-- Crear base de datos
+CREATE DATABASE sistema_universitario;
+\c sistema_universitario;
+
+-- Tabla CAMPUS
+CREATE TABLE campus (
+    id SERIAL PRIMARY KEY,
+    nombre VARCHAR(100) NOT NULL,
+    ciudad VARCHAR(100) NOT NULL,
+    direccion TEXT,
+    fecha_creacion DATE DEFAULT CURRENT_DATE
+);
+
+-- Tabla CARRERA
+CREATE TABLE carrera (
+    id SERIAL PRIMARY KEY,
+    nombre VARCHAR(150) NOT NULL,
+    descripcion TEXT,
+    duracion_semestres INTEGER NOT NULL CHECK (duracion_semestres > 0),
+    campus_id INTEGER NOT NULL,
+    activa BOOLEAN DEFAULT TRUE,
+    FOREIGN KEY (campus_id) REFERENCES campus(id) ON DELETE CASCADE
+);
+
+-- Tabla ESTUDIANTE
+CREATE TABLE estudiante (
+    id SERIAL PRIMARY KEY,
+    matricula VARCHAR(20) UNIQUE NOT NULL,
+    nombre VARCHAR(100) NOT NULL,
+    apellido VARCHAR(100) NOT NULL,
+    fecha_nacimiento DATE NOT NULL,
+    email VARCHAR(150) UNIQUE NOT NULL,
+    telefono VARCHAR(15),
+    campus_id INTEGER NOT NULL,
+    fecha_ingreso DATE DEFAULT CURRENT_DATE,
+    activo BOOLEAN DEFAULT TRUE,
+    FOREIGN KEY (campus_id) REFERENCES campus(id) ON DELETE RESTRICT
+);
+
+-- Tabla MATERIA
+CREATE TABLE materia (
+    id SERIAL PRIMARY KEY,
+    codigo VARCHAR(10) UNIQUE NOT NULL,
+    nombre VARCHAR(150) NOT NULL,
+    creditos INTEGER NOT NULL CHECK (creditos > 0),
+    semestre INTEGER NOT NULL CHECK (semestre > 0),
+    carrera_id INTEGER NOT NULL,
+    prerequisito_id INTEGER,
+    FOREIGN KEY (carrera_id) REFERENCES carrera(id) ON DELETE CASCADE,
+    FOREIGN KEY (prerequisito_id) REFERENCES materia(id) ON DELETE SET NULL
+);
+
+-- Tabla INSCRIPCION
+CREATE TABLE inscripcion (
+    id SERIAL PRIMARY KEY,
+    estudiante_id INTEGER NOT NULL,
+    materia_id INTEGER NOT NULL,
+    fecha_inscripcion DATE DEFAULT CURRENT_DATE,
+    semestre INTEGER NOT NULL CHECK (semestre > 0),
+    año INTEGER NOT NULL,
+    calificacion NUMERIC(4,2) CHECK (calificacion >= 0 AND calificacion <= 10),
+    estado VARCHAR(20) DEFAULT 'inscrito' CHECK (estado IN ('inscrito', 'cursando', 'aprobado', 'reprobado', 'baja')),
+    FOREIGN KEY (estudiante_id) REFERENCES estudiante(id) ON DELETE CASCADE,
+    FOREIGN KEY (materia_id) REFERENCES materia(id) ON DELETE CASCADE,
+    UNIQUE(estudiante_id, materia_id, semestre, año)
+);
+
+-- Índices para mejorar rendimiento
+CREATE INDEX idx_estudiante_campus ON estudiante(campus_id);
+CREATE INDEX idx_inscripcion_estudiante ON inscripcion(estudiante_id);
+CREATE INDEX idx_inscripcion_materia ON inscripcion(materia_id);
+CREATE INDEX idx_inscripcion_semestre_año ON inscripcion(semestre, año);
+CREATE INDEX idx_materia_carrera ON materia(carrera_id);
+
+-- Insertar datos de ejemplo
+-- Campus
+INSERT INTO campus (nombre, ciudad, direccion) VALUES
+('Campus Oaxaca', 'Oaxaca', 'Av. Universidad 100'),
+('Campus CDMX', 'Ciudad de México', 'Reforma 222'),
+('Campus Monterrey', 'Monterrey', 'Av. Tecnológico 500');
+
+-- Carreras
+INSERT INTO carrera (nombre, descripcion, duracion_semestres, campus_id) VALUES
+('Ingeniería en Sistemas', 'Carrera enfocada en desarrollo de software', 9, 1),
+('Administración de Empresas', 'Gestión empresarial y administración', 8, 1),
+('Medicina', 'Carrera de ciencias de la salud', 12, 2),
+('Derecho', 'Carrera de ciencias jurídicas', 10, 3),
+('Arquitectura', 'Diseño y construcción de edificios', 10, 3);
+
+-- Estudiantes
+INSERT INTO estudiante (matricula, nombre, apellido, fecha_nacimiento, email, telefono, campus_id) VALUES
+('2024001', 'Juan', 'Pérez', '2000-05-15', 'juan.perez@email.com', '9511234567', 1),
+('2024002', 'María', 'García', '2001-03-22', 'maria.garcia@email.com', '9517654321', 1),
+('2024003', 'Carlos', 'López', '1999-11-30', 'carlos.lopez@email.com', '5559876543', 2),
+('2024004', 'Ana', 'Martínez', '2000-07-10', 'ana.martinez@email.com', '5551234567', 2),
+('2024005', 'Pedro', 'Rodríguez', '2002-01-25', 'pedro.rodriguez@email.com', '8184567890', 3),
+('2024006', 'Laura', 'Hernández', '2001-09-18', 'laura.hernandez@email.com', '8189876543', 3);
+
+-- Materias
+INSERT INTO materia (codigo, nombre, creditos, semestre, carrera_id) VALUES
+('IS101', 'Programación I', 6, 1, 1),
+('IS102', 'Estructuras de Datos', 8, 2, 1),
+('IS103', 'Bases de Datos', 8, 3, 1),
+('AD101', 'Contabilidad I', 6, 1, 2),
+('AD102', 'Microeconomía', 6, 2, 2),
+('ME101', 'Anatomía I', 10, 1, 3),
+('DE101', 'Derecho Romano', 6, 1, 4),
+('AR101', 'Dibujo Arquitectónico', 8, 1, 5);
+
+-- Inscripciones
+INSERT INTO inscripcion (estudiante_id, materia_id, semestre, año, calificacion, estado) VALUES
+(1, 1, 1, 2024, 8.5, 'aprobado'),
+(1, 2, 2, 2024, 9.0, 'aprobado'),
+(2, 1, 1, 2024, 7.5, 'aprobado'),
+(2, 4, 1, 2024, 8.0, 'aprobado'),
+(3, 6, 1, 2024, 9.5, 'aprobado'),
+(4, 6, 1, 2024, 8.8, 'aprobado'),
+(5, 7, 1, 2024, 7.0, 'aprobado'),
+(5, 8, 1, 2024, 9.2, 'aprobado'),
+(6, 8, 1, 2024, 8.5, 'aprobado'),
+(1, 3, 1, 2024, NULL, 'inscrito'),
+(3, 6, 2, 2024, NULL, 'cursando');
+
+-- Vistas útiles
+CREATE VIEW vista_estudiantes_campus AS
+SELECT 
+    e.id,
+    e.matricula,
+    e.nombre,
+    e.apellido,
+    e.email,
+    c.nombre as campus,
+    c.ciudad
+FROM estudiante e
+JOIN campus c ON e.campus_id = c.id;
+
+CREATE VIEW vista_inscripciones_semestre AS
+SELECT 
+    i.semestre,
+    i.año,
+    COUNT(*) as total_inscripciones,
+    COUNT(i.calificacion) as calificadas,
+    AVG(i.calificacion) as promedio_calificaciones
+FROM inscripcion i
+GROUP BY i.semestre, i.año;
+
+-- CONSULTAS SOLICITADAS
+
+-- 1. Estudiantes de un campus específico (ej: Oaxaca)
+SELECT 
+    e.matricula,
+    e.nombre || ' ' || e.apellido as estudiante,
+    e.email,
+    e.fecha_ingreso
+FROM estudiante e
+JOIN campus c ON e.campus_id = c.id
+WHERE c.ciudad = 'Oaxaca'
+ORDER BY e.apellido, e.nombre;
+
+-- 2. Muestra inscripciones de un semestre específico (ej: semestre 1, año 2024)
+SELECT 
+    e.matricula,
+    e.nombre || ' ' || e.apellido as estudiante,
+    m.codigo,
+    m.nombre as materia,
+    ca.nombre as carrera,
+    i.calificacion,
+    i.estado
+FROM inscripcion i
+JOIN estudiante e ON i.estudiante_id = e.id
+JOIN materia m ON i.materia_id = m.id
+JOIN carrera ca ON m.carrera_id = ca.id
+WHERE i.semestre = 1 AND i.año = 2024
+ORDER BY e.apellido, e.nombre;
+
+-- 3. Promedio de calificaciones por campus
+SELECT 
+    c.nombre as campus,
+    c.ciudad,
+    COUNT(DISTINCT e.id) as total_estudiantes,
+    COUNT(i.id) as total_inscripciones,
+    ROUND(AVG(i.calificacion)::numeric, 2) as promedio_calificaciones,
+    MAX(i.calificacion) as calificacion_maxima,
+    MIN(i.calificacion) as calificacion_minima
+FROM campus c
+LEFT JOIN estudiante e ON c.id = e.campus_id
+LEFT JOIN inscripcion i ON e.id = i.estudiante_id AND i.calificacion IS NOT NULL
+GROUP BY c.id, c.nombre, c.ciudad
+ORDER BY promedio_calificaciones DESC;
+
+-- 4. Estudiantes y las materias en las que están inscritos junto con la carrera correspondiente
+SELECT 
+    e.matricula,
+    e.nombre || ' ' || e.apellido as estudiante,
+    m.codigo,
+    m.nombre as materia,
+    m.creditos,
+    ca.nombre as carrera,
+    i.semestre,
+    i.año,
+    i.calificacion,
+    i.estado
+FROM estudiante e
+JOIN inscripcion i ON e.id = i.estudiante_id
+JOIN materia m ON i.materia_id = m.id
+JOIN carrera ca ON m.carrera_id = ca.id
+WHERE i.estado IN ('inscrito', 'cursando')
+ORDER BY e.apellido, e.nombre, i.semestre, i.año;
+
+-- Función para calcular el promedio de un estudiante
+CREATE OR REPLACE FUNCTION calcular_promedio_estudiante(estudiante_id INTEGER)
+RETURNS NUMERIC AS $$
+DECLARE
+    promedio NUMERIC;
+BEGIN
+    SELECT AVG(calificacion) INTO promedio
+    FROM inscripcion
+    WHERE estudiante_id = calcular_promedio_estudiante.estudiante_id
+    AND calificacion IS NOT NULL;
+    
+    RETURN ROUND(promedio::numeric, 2);
+END;
+$$ LANGUAGE plpgsql;
+
+-- Trigger para validar que un estudiante no se inscriba en más de 45 créditos por semestre
+CREATE OR REPLACE FUNCTION validar_creditos_inscripcion()
+RETURNS TRIGGER AS $$
+DECLARE
+    total_creditos INTEGER;
+    creditos_materia INTEGER;
+BEGIN
+    -- Obtener créditos de la materia
+    SELECT creditos INTO creditos_materia
+    FROM materia WHERE id = NEW.materia_id;
+    
+    -- Calcular créditos actuales del estudiante en el semestre
+    SELECT COALESCE(SUM(m.creditos), 0) INTO total_creditos
+    FROM inscripcion i
+    JOIN materia m ON i.materia_id = m.id
+    WHERE i.estudiante_id = NEW.estudiante_id
+    AND i.semestre = NEW.semestre
+    AND i.año = NEW.año
+    AND i.estado IN ('inscrito', 'cursando');
+    
+    -- Validar límite de créditos
+    IF total_creditos + creditos_materia > 45 THEN
+        RAISE EXCEPTION 'El estudiante ha excedido el límite de 45 créditos para este semestre. Créditos actuales: %', total_creditos;
+    END IF;
+    
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trg_validar_creditos
+BEFORE INSERT ON inscripcion
+FOR EACH ROW
+EXECUTE FUNCTION validar_creditos_inscripcion();s
